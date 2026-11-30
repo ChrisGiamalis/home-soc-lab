@@ -1,0 +1,21 @@
+<!--
+  Custom Wazuh rules for the home SOC lab.
+  Deployed on the Wazuh manager (10.30.30.20) at /var/ossec/etc/rules/local_rules.xml.
+  Custom rule IDs use the 100000+ local range.
+-->
+
+<!--
+  Detection 01 - ICMP flood (ATT&CK T1498.001, Direct Network Flood)
+  Chains to built-in rule 86601 (any Suricata alert event), matches the custom
+  Suricata signature sid:1000020, and escalates it from level 3 to level 12.
+-->
+<group name="suricata,dos,custom,">
+  <rule id="100700" level="12">
+    <if_sid>86601</if_sid>
+    <field name="alert.signature">LAB DoS - ICMP flood</field>
+    <description>DoS detected: ICMP flood against target ($(alert.signature))</description>
+    <mitre>
+      <id>T1498.001</id>
+    </mitre>
+  </rule>
+</group>
