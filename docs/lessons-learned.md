@@ -1,4 +1,4 @@
-# Lessons Learned — Home SOC Lab
+# Lessons Learned: Home SOC Lab
 
 ## Architecture and monitoring
 

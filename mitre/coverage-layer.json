@@ -1,0 +1,59 @@
+{
+  "name": "Home SOC Lab - Detection Coverage",
+  "versions": {
+    "attack": "16",
+    "navigator": "5.1.0",
+    "layer": "4.5"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques with a validated, documented detection in the home SOC lab. Score 1 = detected and validated end to end.",
+  "sorting": 0,
+  "layout": {
+    "layout": "side",
+    "showID": true,
+    "showName": true,
+    "showAggregateScores": false
+  },
+  "hideDisabled": false,
+  "techniques": [
+    {
+      "techniqueID": "T1498",
+      "tactic": "impact",
+      "score": 1,
+      "color": "",
+      "comment": "Parent of T1498.001. See Detection 01.",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1498.001",
+      "tactic": "impact",
+      "score": 1,
+      "color": "",
+      "comment": "Detection 01: ICMP flood. Suricata sid:1000020 -> Wazuh rule 100700 (level 12).",
+      "enabled": true,
+      "metadata": [
+        {
+          "name": "Data source",
+          "value": "Suricata -> Wazuh"
+        },
+        {
+          "name": "Writeup",
+          "value": "investigations/01-icmp-flood-detection-writeup.pdf"
+        }
+      ]
+    }
+  ],
+  "gradient": {
+    "colors": [
+      "#ffffff",
+      "#3b82f6"
+    ],
+    "minValue": 0,
+    "maxValue": 1
+  },
+  "legendItems": [],
+  "showTacticRowBackground": false,
+  "selectTechniquesAcrossTactics": true,
+  "selectSubtechniquesWithParent": false
+}

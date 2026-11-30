@@ -1,0 +1,28 @@
+# Secrets and credential-bearing exports. Never commit these to a public repo.
+# UniFi backups and support files (password hashes, keys)
+*.unf
+*.supp
+# Wazuh installer output and passwords (every generated credential)
+wazuh-install-files.tar
+wazuh-passwords.txt
+# Wazuh agent enrollment password
+authd.pass
+# Keys, password manager databases, environment files
+*.pem
+*.key
+*.kdbx
+.env
+
+# Packet captures and raw logs (large, and may contain sensitive traffic)
+*.pcap
+*.pcapng
+eve.json
+*.log
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/

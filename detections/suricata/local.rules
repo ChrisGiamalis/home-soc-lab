@@ -1,0 +1,10 @@
+# Custom Suricata rules for the home SOC lab.
+# Deployed on the Suricata LXC (10.30.30.21) at /var/lib/suricata/rules/local.rules,
+# loaded via rule-files in configs/suricata-lxc/suricata.yaml.
+#
+# Custom SIDs use the 1000000+ local range.
+
+# Detection 01 - ICMP flood (ATT&CK T1498.001, Direct Network Flood)
+# Source "any" rather than $EXTERNAL_NET because attacker and victims share 10.20.20.0/24.
+# Threshold tuned from 500 to 50 per 5 s to match what the lossy USB 2.0 mirror path delivers.
+alert icmp any any -> $HOME_NET any (msg:"LAB DoS - ICMP flood to target"; itype:8; threshold:type both, track by_dst, count 50, seconds 5; classtype:attempted-dos; sid:1000020; rev:2;)
