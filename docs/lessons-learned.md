@@ -1,36 +1,41 @@
-# Lessons Learned: Home SOC Lab
+# Lessons Learned
+
+These are the things that cost me the most time while building the lab, and what I do differently now.
 
 ## Architecture and monitoring
 
-- **The infrastructure build is not the portfolio.** The value is in documented detections, MITRE ATT&CK mapping, and investigation writeups. Recognizing this early reframed how the rest of the project was spent, toward detections and documentation rather than more infrastructure.
-- **Same-host VM traffic is invisible to the gateway.** Traffic between two VMs on one hypervisor never reaches the physical switch, so gateway firewall rules cannot give the SOC visibility into it. Port mirroring or host-based log collection is required. This is the most important design lesson in the build, because it determines where monitoring has to live.
-- **Firewall rule order is load-bearing.** In UniFi, an allow placed before a block silently turns the block into unreachable dead code. The rule still appears in the list but never evaluates. Verify behavior with hit counters, not by reading the rule list.
+The infrastructure isn't the portfolio. The value is in documented detections, ATT&CK mapping and investigation writeups. Realizing that early changed how I spent the rest of my time on the project, toward detections and documentation instead of more infrastructure.
+
+Traffic between VMs on the same host never reaches the gateway. When two VMs on one hypervisor talk to each other, that traffic never touches the physical switch, so firewall rules on the gateway can't give the SOC any visibility into it. Port mirroring or host-based log collection is the only way to see it. This was the most important design lesson in the build, because it decides where monitoring has to live.
+
+Firewall rule order matters. In UniFi, an allow rule placed above a block rule quietly turns the block into dead code. The rule still shows up in the list, but it never gets evaluated. I now check behavior with the hit counters instead of trusting how the list reads.
 
 ## Platform and install
 
-- **Verify the Proxmox version before following any guide.** VE 9 (trixie) differs meaningfully from VE 8 (bookworm) in repository paths and source file formats, so guides for one can fail on the other. Related: a fresh PVE 9 host fails to switch to DHCP with a missing `/sbin/dhclient` until `isc-dhcp-client` is installed, because Debian 13 deprecated it while ifupdown2 still depends on it.
-- **Promiscuous mode in an LXC needs the systemd unit adjusted.** It will not persist across reboots until `After=network.target` is removed from the unit. With the ordinary dependency in place, the setting silently fails to persist.
-- **Check actual disk allocation after an Ubuntu LVM install.** The default under-allocated (29 GB of a 58 GB disk), which crashed the Wazuh indexer, broke permissions, and left the OpenSearch default admin credentials never replaced. It recurred on a later rebuild with the same split, so it is a repeatable default, not a fluke.
-- **Read the installer log, not the symptom.** The Wazuh all-in-one installer rolls back everything on failure, so a failed manager start left only "Unit wazuh-dashboard.service not found" as the visible error. The real cause was the ERROR line in `/var/log/wazuh-install.log`. A rerun over a partial install needs the `-o` flag.
+Check the Proxmox version before following any guide. Proxmox VE 9 (trixie) uses different repository paths and source file formats than VE 8 (bookworm), so a guide written for one can fail on the other. On a fresh PVE 9 host, switching to DHCP also failed with a missing /sbin/dhclient until I installed isc-dhcp-client. Debian 13 deprecated it, but ifupdown2 still depends on it.
+
+Promiscuous mode in an LXC needs the systemd unit changed. It wouldn't survive a reboot until I removed After=network.target from the unit. With that dependency in place, the setting just silently never applied.
+
+Check the actual disk allocation after an Ubuntu LVM install. The default only allocated 29 GB of a 58 GB disk. That crashed the Wazuh indexer, broke directory permissions, and left the OpenSearch default admin credentials in place. It happened again on a later rebuild with the same split, so it's a repeatable default and not a one-off.
+
+Read the installer log, not the symptom. The Wazuh all-in-one installer rolls everything back when it fails, so when the manager wouldn't start, the only error I could see was "Unit wazuh-dashboard.service not found." The real cause was the ERROR line in /var/log/wazuh-install.log. Rerunning over a partial install also needs the -o flag.
 
 ## Detection and tuning
 
-- **Verify the sensor's bind interface, and identify the NIC by MAC.** Suricata silently bound to the wrong interface (`eth0` instead of the capture NIC) and ran for over an hour inspecting the wrong wire. The USB capture NIC's name is not stable across reboots, so identify it by its MAC address and confirm the bind explicitly before trusting any result.
-- **Tune thresholds to the observation path, not the theory.** The ICMP flood threshold had to drop from 500 to 50 packets in 5 seconds because mirror packet loss and the USB 2.0 capture adapter meant the higher value never crossed. The correct threshold reflects what the sensor actually receives, not the raw rate sent. Recorded as a before-and-after tuning result.
+Confirm which interface the sensor is bound to, and identify the capture NIC by its MAC address. Suricata bound to eth0 instead of the capture NIC and ran for over an hour looking at the wrong traffic. The USB NIC's interface name also changed between rebuilds, so I identify it by MAC and confirm the bind before trusting any result.
+
+Tune thresholds to the observation path, not the theory. My ICMP flood threshold had to drop from 500 to 50 packets in 5 seconds, because packet loss on the mirror and the USB 2.0 capture adapter meant the higher value never triggered. The right threshold reflects what the sensor actually receives, not the raw rate the attacker sends.
 
 ## Triage and investigation
 
-- **Identify every alert by three fields before concluding.** Rule ID, source or agent, and event type. Two red herrings looked like the detection firing: a rootcheck host-integrity scan running on the sensor's own host, and Suricata stream-reassembly noise from the lossy mirror. Both were ruled out this way. Distinguishing signal from coincidence is the core analyst skill.
-- **Normalize timezones when correlating sources.** The sensor logs in UTC while the dashboard renders events in local time, so the same event appears to carry two different timestamps. Correlating raw logs with dashboard events requires accounting for the offset, which reinforces keeping accurate time (NTP) on every host.
+Identify every alert by three fields before drawing a conclusion: the rule ID, the source or agent, and the event type. Two red herrings looked like my detection firing. One was a rootcheck scan running on the sensor's own host, and the other was Suricata stream reassembly noise from the lossy mirror. Checking those three fields is how I ruled both out.
+
+Account for time zones when correlating sources. The sensor logs in UTC while the dashboard shows local time, so the same event appears with two different timestamps. Matching raw logs to dashboard events means accounting for that offset, which is another reason to keep NTP running on every host.
 
 ## Process
 
-- **Credential hygiene first.** Adopted a password-manager-before-any-build workflow after early credential churn cost time. Setting up credential management before standing up a new machine prevents the lost-access detours that otherwise interrupt the work.
-- **The environment will mislead you, so verify against reality.** The loudest symptom repeatedly pointed away from the real cause. Check the actual Proxmox version, the actual disk allocation, the actual interface by MAC, and the actual UniFi UI rather than its generic documentation.
+Set up credential management first. I lost access to things more than once early on, so now I set up the password manager before building any new machine.
 
-## The meta-lessons underneath all of these
+Verify against reality. The loudest symptom kept pointing away from the real cause. I now check the actual Proxmox version, the actual disk allocation, the actual interface by MAC, and the actual UniFi interface instead of relying on generic documentation.
 
-- Read the real error, not the loudest one.
-- Verify against reality rather than trust the environment.
-- Tune to the observation path, not the theory.
-- Treat documenting the failure as the product, not an afterthought.
+The common thread in all of this is to read the real error instead of the loudest one, verify things instead of trusting the environment, tune to what the sensor actually sees, and treat documenting the failure as part of the work.

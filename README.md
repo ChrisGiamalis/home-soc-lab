@@ -1,102 +1,79 @@
 # Home SOC Lab
 
-A self-built, network-segmented home Security Operations Center for practicing **detection engineering**, **network security monitoring**, and **incident response** against real attacks in a controlled environment.
+This is a home Security Operations Center I built to practice detection engineering, network security monitoring and incident response against real attacks in a segmented, controlled network.
 
-> **Status:** Active build. The detection pipeline is complete and validated end to end, with the first ATT&CK-mapped detection (ICMP flood, T1498.001) fully documented. Additional detections are in progress; see [`ROADMAP.md`](docs/ROADMAP.md).
-
----
+Status: active build. The detection pipeline works end to end, and the first ATT&CK-mapped detection (ICMP flood, T1498.001) is fully documented. More detections are in progress, and the plan is in the [roadmap](docs/ROADMAP.md).
 
 ## Overview
 
-This lab exists to demonstrate the work a SOC analyst actually does, which is interpreting what sensors produce. Attacks are generated on one side and detected on the other through the same intrusion-detection-to-SIEM pipeline an enterprise relies on. Every rule, configuration, and investigation is version-controlled so detections are reproducible rather than one-time screenshots.
+I built this lab to practice the part of SOC work that matters most, which is making sense of what the sensors produce. I launch attacks on one side and detect them on the other through the same IDS-to-SIEM pipeline an enterprise would use. Every rule, config and investigation is in version control, so each detection can be reproduced instead of living in a one-time screenshot.
 
-The lab runs on three mini PCs. One is a bare-metal Kali box, one is a Proxmox host for the victim VMs, and the third is a Proxmox host for the SOC stack. They all connect through UniFi gear that handles the VLAN segmentation with a default-deny policy. An attacker host launches attacks at deliberately vulnerable targets; a Suricata sensor inspects a passive mirror of that traffic; and a Wazuh SIEM decodes, correlates, alerts, and presents the results for triage.
+The lab runs on three mini PCs. One is a bare-metal Kali box, one is a Proxmox host for the victim VMs, and the third is a Proxmox host for the SOC stack. They all connect through UniFi gear that handles the VLAN segmentation with a default-deny policy. Kali attacks deliberately vulnerable targets, a Suricata sensor inspects a passive copy of that traffic, and Wazuh decodes, correlates and alerts on it so I can triage the results.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  net[Internet] --> ucg[UniFi Cloud Gateway Ultra]
-  ucg --> sw[USW Lite 8]
+The network sits behind a UniFi Cloud Gateway Ultra and a USW Lite 8 switch, and the lab is split into two VLANs.
 
-  subgraph VLAN20["VLAN 20: Attack Range (10.20.20.0/24)"]
-    kali["MFF #1: Kali attacker (bare metal)"]
-    victim["MFF #2: Proxmox victims<br/>Metasploitable2 / DVWA"]
-  end
+VLAN 20 (10.20.20.0/24) is the attack range:
 
-  subgraph VLAN30["VLAN 30: SOC Management (10.30.30.0/24)"]
-    suri["MFF #3: Suricata LXC"]
-    wazuh["MFF #3: Wazuh VM<br/>manager + indexer + dashboard"]
-  end
+- MFF #1: Kali on bare metal, plugged into switch port 1
+- MFF #2: Proxmox host running the victims (Metasploitable2 and DVWA)
 
-  sw -->|port 1| kali
-  sw --> victim
-  sw -. "mirror of port 1 (Kali)<br/>USB NIC, no-IP bridge" .-> suri
-  suri -->|eve.json via Wazuh agent| wazuh
-```
+VLAN 30 (10.30.30.0/24) is the SOC segment:
 
-Segmentation is a security control, not decoration. A default-deny firewall policy isolates the attack range from the SOC segment and the home network, and grants the SOC one-way visibility into the range. The attack range cannot initiate into the SOC segment, so a compromised target cannot reach the monitoring stack. The Suricata sensor sits out of band on a switch port mirror, inspecting a copy of the traffic without being in the path. The Lite 8 only allows one mirror source, so I mirror the port Kali is plugged into. Every attack starts from Kali, so that port sees all traffic going to and from the attacker.
+- MFF #3: Proxmox host running the Suricata LXC and the Wazuh VM (manager, indexer and dashboard)
 
-## What this demonstrates
+The switch mirrors port 1 to a USB NIC on MFF #3. That NIC sits on a bridge with no IP address and feeds Suricata, which writes its alerts to eve.json. A Wazuh agent on the Suricata LXC ships those alerts to the manager.
 
-- **Network segmentation and firewall policy**: VLAN design, zone-based rules, least privilege, and rule-ordering discipline verified with live hit counters.
-- **Intrusion detection and network security monitoring**: Suricata deployment on a passive tap, custom signatures, and threshold tuning.
-- **SIEM administration**: Wazuh log ingestion, custom rules and decoders, alert escalation, and dashboards.
-- **Detection engineering**: custom rules mapped to MITRE ATT&CK, authored and version-controlled as detection-as-code.
-- **Incident response and investigation**: alert triage, true-versus-false-positive analysis, post-incident log analysis with `jq` and network-flow correlation, and formal IR reporting.
-- **Virtualization and Linux administration**: Proxmox VE, LXC and VM management.
+Segmentation is a real security control here, not decoration. The firewall isolates the attack range from the SOC segment and from my home network, and it gives the SOC one-way visibility into the range. The attack range can't start connections into the SOC segment, so a compromised target can't reach the monitoring stack. Suricata sits out of band on the mirror, so it only ever sees a copy of the traffic and is never in the path. The Lite 8 only allows one mirror source, so I mirror the port Kali is plugged into. Every attack starts from Kali, so that port sees all traffic going to and from the attacker.
+
+## What this lab covers
+
+- Network segmentation and firewall policy: VLAN design, zone-based rules, least privilege, and rule ordering checked against live hit counters
+- Intrusion detection: Suricata on a passive mirror, custom signatures and threshold tuning
+- SIEM work: Wazuh log ingestion, custom rules, alert escalation and the dashboard
+- Detection engineering: custom rules mapped to MITRE ATT&CK and kept in version control
+- Investigation: alert triage, separating true positives from false positives, and writing up each investigation
+- Virtualization and Linux: Proxmox VE, LXCs and VMs
 
 ## Detections
 
 | ID | Detection | ATT&CK | Tactic | Data source | Status |
 |----|-----------|--------|--------|-------------|--------|
-| 01 | ICMP Flood (Denial of Service) | [T1498.001](https://attack.mitre.org/techniques/T1498/001/) | Impact | Suricata → Wazuh | Complete |
+| 01 | ICMP flood (denial of service) | [T1498.001](https://attack.mitre.org/techniques/T1498/001/) | Impact | Suricata to Wazuh | Complete |
 
-**Detection 01: ICMP Flood** pairs a custom Suricata rate-threshold signature (`sid:1000020`) with a custom Wazuh escalation rule (`id 100700`) that raises the event to a level 12 alert tagged T1498.001. It was validated end to end, from launching the flood to the alert appearing in the dashboard, and the threshold was tuned against a real sensor constraint (packet loss on the capture tap) with before-and-after results recorded. The full writeup and IR report are in [`investigations/`](investigations/). The rules themselves are in [`detections/suricata/local.rules`](detections/suricata/local.rules) and [`detections/wazuh/local_rules.xml`](detections/wazuh/local_rules.xml), and the ATT&CK coverage layer is in [`mitre/`](mitre/).
+Detection 01 pairs a custom Suricata rate-threshold signature (sid 1000020) with a custom Wazuh rule (100700) that escalates the event to a level 12 alert tagged T1498.001. I validated it end to end, from launching the flood to seeing the alert in the dashboard. I also had to tune the threshold around a real sensor limit, packet loss on the mirror, and I recorded the before and after.
 
-Additional detections (SYN flood, HTTP flood, slow-rate, and Windows/Active Directory telemetry via Sysmon) are planned and tracked in [`ROADMAP.md`](docs/ROADMAP.md).
+The writeup is in [investigations](investigations/). The rules are in [detections/suricata/local.rules](detections/suricata/local.rules) and [detections/wazuh/local_rules.xml](detections/wazuh/local_rules.xml), and the ATT&CK coverage layer is in [mitre](mitre/).
 
-## Repository structure
+Next up are a SYN flood, an HTTP flood against DVWA, a slow-rate attack, and Windows and Active Directory detections using Sysmon.
 
-```
-home-soc-lab/
-├── README.md
-├── configs/
-│   ├── suricata-lxc/   # suricata.yaml + the sensor's Wazuh agent ossec.conf
-│   └── unifi/          # firewall policy reference
-├── detections/
-│   ├── suricata/       # local.rules (custom signatures)
-│   ├── wazuh/          # local_rules.xml (custom escalation rules)
-│   └── sigma/          # vendor-neutral rules (host detections, planned)
-├── docs/               # ROADMAP.md, lessons-learned.md
-├── investigations/     # one writeup per detection, plus IR reports
-├── mitre/              # ATT&CK Navigator coverage layer
-└── scripts/            # sanitization and helper scripts (planned)
-```
+## Repository layout
 
-## Tech stack
+- configs: copies of the configs running in the lab (Suricata, the sensor's Wazuh agent, and a UniFi firewall screenshot)
+- detections: custom Suricata and Wazuh rules, plus a folder for future Sigma rules
+- docs: the roadmap and lessons learned
+- investigations: one writeup per detection
+- mitre: the ATT&CK Navigator coverage layer
+- scripts: helper scripts (none yet)
 
-| Layer | Tools |
-|-------|-------|
-| Virtualization | Proxmox VE 9 |
-| Networking | UniFi Cloud Gateway Ultra, USW Lite 8 (VLANs, zone-based firewall, port mirroring) |
-| Network IDS | Suricata 7.0.10 |
-| SIEM | Wazuh 4.14 (manager, indexer, dashboard) |
-| Offensive | Kali Linux |
-| Vulnerable targets | Metasploitable2, DVWA |
-| Frameworks | MITRE ATT&CK + Navigator |
+## Tools
 
-## Roadmap
-
-The detection pipeline and the first detection are complete. Next, in priority order: a SYN flood detection (TCP protocol-state matching), an HTTP flood against DVWA (application-layer behavioral analysis), and a Windows domain with Sysmon to unlock host and Active Directory detections. Full detail in [`ROADMAP.md`](docs/ROADMAP.md).
+- Virtualization: Proxmox VE 9
+- Networking: UniFi Cloud Gateway Ultra and USW Lite 8 (VLANs, zone-based firewall, port mirroring)
+- Network IDS: Suricata 7.0.10
+- SIEM: Wazuh 4.14 (manager, indexer and dashboard)
+- Attacker: Kali Linux
+- Targets: Metasploitable2 and DVWA
+- Frameworks: MITRE ATT&CK and ATT&CK Navigator
 
 ## Limitations
 
-Stated plainly, because knowing the limits of your own tooling is part of the work:
+I want to be upfront about what the lab can't do yet.
 
-- The lab currently covers **network detection**; host and Windows/Active Directory telemetry are the next build, not yet present.
-- Monitoring is via a **passive port mirror on a USB 2.0 capture adapter**, which drops packets under heavy load, so detection thresholds are tuned to what the observation path actually delivers rather than to theoretical rates.
-- Attacks are **single-source**. Everything comes from one Kali box, so I haven't tested against a real distributed attack yet, and any rule that keys on one source address hasn't been tried against traffic spread across many.
+- It only covers network detection right now. Host telemetry and Windows/Active Directory are the next build.
+- Monitoring runs through a passive port mirror on a USB 2.0 capture adapter, which drops packets under heavy load. Detection thresholds are tuned to what that path actually delivers, not to theoretical rates.
+- Every attack comes from one Kali box, so I haven't tested against a real distributed attack yet, and any rule that keys on one source address hasn't been tried against traffic spread across many sources.
 - The mirror only copies Kali's switch port. Traffic between two victims, or from a victim out to the internet, never reaches Suricata.
 
-*A personal learning and portfolio project. Built and maintained by [Chris Giamalis](https://github.com/ChrisGiamalis).*
+This is a personal learning and portfolio project, built and maintained by [Chris Giamalis](https://github.com/ChrisGiamalis).
