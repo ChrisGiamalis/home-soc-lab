@@ -30,6 +30,7 @@ This is the biggest gap right now. The lab is all Linux, and most SOC detection 
 - Scheduled vzdump backups of the Wazuh VM and Suricata LXC to external storage, plus one test restore to prove they work
 - The rest of the configs in the configs folder (the Wazuh manager's ossec.conf, the promiscuous mode unit, Proxmox /etc/network/interfaces, and a redacted UniFi export)
 - A smartctl check of the SOC host's disk
+- SSH keys from my laptop to every host, with the key passphrase stored in Bitwarden, so a forgotten password isn't a lockout
 
 ### Making the telemetry trustworthy
 
