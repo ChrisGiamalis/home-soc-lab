@@ -20,6 +20,8 @@ Check the actual disk allocation after an Ubuntu LVM install. The default only a
 
 Read the installer log, not the symptom. The Wazuh all-in-one installer rolls everything back when it fails, so when the manager wouldn't start, the only error I could see was "Unit wazuh-dashboard.service not found." The real cause was the ERROR line in /var/log/wazuh-install.log. Rerunning over a partial install also needs the -o flag.
 
+A Secure Boot error is a firmware settings problem before it's a disk problem. The SOC host, which had been running fine, stopped at "Verification failed: (0x1A) Security Violation." That message comes from shim, the signed first-stage bootloader. It means Secure Boot was enforcing and the next stage in the boot chain failed its signature check. Disabling Secure Boot in the BIOS got the host booting again. Since nothing on the disk had changed, the likely cause is the BIOS reverting to Lenovo's defaults, which enable Secure Boot, possibly because of a weak CMOS battery. After any unexpected BIOS change, I check the system clock and NTP sync, the boot order and the capture NIC, then rerun an end-to-end test alert before trusting the pipeline again.
+
 ## Detection and tuning
 
 Confirm which interface the sensor is bound to, and identify the capture NIC by its MAC address. Suricata bound to eth0 instead of the capture NIC and ran for over an hour looking at the wrong traffic. The USB NIC's interface name also changed between rebuilds, so I identify it by MAC and confirm the bind before trusting any result.
@@ -35,6 +37,8 @@ Account for time zones when correlating sources. The sensor logs in UTC while th
 ## Process
 
 Set up credential management first. I lost access to things more than once early on, so now I set up the password manager before building any new machine.
+
+That lesson didn't fully stick. When the SOC host failed to boot, I realized I no longer had the passwords for any of the lab machines. A lockout like that doesn't call for a rebuild. With physical access, any Linux host can be recovered by booting with init=/bin/bash from GRUB and resetting root. From there, a Proxmox host can reset its LXC passwords directly, and the Wazuh installer keeps its generated passwords in wazuh-install-files.tar. The episode is also a reminder of why that works: physical access means root unless the bootloader is password protected and the disk is encrypted. Every credential now goes into the password manager before I apply it, and SSH keys handle day-to-day access so that a forgotten password is an inconvenience, not a lockout.
 
 Verify against reality. The loudest symptom kept pointing away from the real cause. I now check the actual Proxmox version, the actual disk allocation, the actual interface by MAC, and the actual UniFi interface instead of relying on generic documentation.
 
